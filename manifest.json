@@ -30,17 +30,29 @@
     {
       "id": "sweden",
       "name": "Sverige",
-      "version": "2026-11-11",
+      "version": "2026-12-01",
       "url": "https://raw.githubusercontent.com/Penanen2/mapdata/refs/heads/main/ofmx_sweden.ofmx",
-      "pmtilesUrl": "https://github.com/Penanen2/mapdata/releases/download/vfr-maps-latest/sweden_vfr.pmtiles",
+      "pmtilesUrl": "https://github.com/Penanen2/mapdata/releases/download/vfr-maps-latest/sweden_basemap.pmtiles",
       "obstaclesUrl": "https://github.com/Penanen2/mapdata/releases/download/vfr-maps-latest/obstacles_sweden.geojson",
       "elevationUrl": "https://github.com/Penanen2/mapdata/releases/download/vfr-maps-latest/sweden_elevation.json.gz",
-      "pmtilesSha256": "57eb566b5f2f96fe36bf156005bbb31fe770cec2ae4f42e29ad474b6b760f3d9",
-      "pmtilesSizeBytes": 141179752,
-      "obstaclesSha256": "9f9f5468ed81ad3e38b29cc2cd640b59298b55ccd36a35f829a8f09e94e9be1d",
-      "obstaclesSizeBytes": 1291295,
-      "elevationSha256": "ad0ce49dbda91d3d33887bf75937b6a355ec185b83483aa09b8cbba28ee98b05",
-      "elevationSizeBytes": 5402661
+      "pmtilesSha256": "29f4cbdc37f4de98984e18cc1ba07a951a46c76d2afea9fb886fb02f90aa732e",
+      "pmtilesSizeBytes": 29324958,
+      "obstaclesSha256": "1caa43dfad194fe5f58e3fe233c8705e799d743987b22d03745b5d8f4db28e46",
+      "obstaclesSizeBytes": 1025458,
+      "elevationSha256": "2c3cab47829bd87e9b903c42e6a86807aafd185d84981f29c6673ae48b882459",
+      "elevationSizeBytes": 5402661,
+      "airacCycle": "2612",
+      "effectiveDate": "2026-11-26",
+      "expiryDate": "2026-12-23",
+      "basemapPmtilesUrl": "https://github.com/Penanen2/mapdata/releases/download/vfr-maps-latest/sweden_basemap.pmtiles",
+      "basemapPmtilesSha256": "29f4cbdc37f4de98984e18cc1ba07a951a46c76d2afea9fb886fb02f90aa732e",
+      "basemapPmtilesSizeBytes": 29324958,
+      "aeroPmtilesUrl": "https://github.com/Penanen2/mapdata/releases/download/vfr-maps-latest/sweden_aero.pmtiles",
+      "aeroPmtilesSha256": "b89a4774c7ab3e5d5c5af57754e8baa3de0502a5d2a1af7385cd662709c289a2",
+      "aeroPmtilesSizeBytes": 164376623,
+      "terrainPmtilesUrl": "https://github.com/Penanen2/mapdata/releases/download/vfr-maps-latest/sweden_terrain.pmtiles",
+      "terrainPmtilesSha256": "25f163843e733f1348d04cea82008ca0e09099743247289814e710be62e7cd66",
+      "terrainPmtilesSizeBytes": 120896101
     }
   ]
 }
