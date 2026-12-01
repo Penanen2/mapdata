@@ -19,36 +19,28 @@ import java.util.List;
  */
 public class AeroToolsBasemapProfile implements Profile {
 
-    private static final int BASEMAP_MAX_ZOOM = 12;
     private static final int BASEMAP_MAX_ZOOM = 11;
 
     @Override
     public void processFeature(SourceFeature feature, FeatureCollector features) {
-        // 0. Sea areas (z0-12)
         // 0. Sea areas (z0-11, simplified coastlines for VFR)
         if ("ocean".equals(feature.getSource())) {
             features.polygon("water_areas")
                 .setAttr("class", "ocean")
-                .setPixelTolerance(1.5)
                 .setMinPixelSize(3.0)
                 .setPixelTolerance(2.5)
                 .setZoomRange(0, BASEMAP_MAX_ZOOM);
             return;
         }
 
-        // 1. Roads — raised minzoom & exclude minor tracks so aviation overlays pop
         // 1. Roads — major VFR visual landmarks only (motorway, trunk, primary)
         if (feature.canBeLine() && feature.hasTag("highway")) {
             String highway = feature.getString("highway");
             if ("motorway".equals(highway) || "trunk".equals(highway) ||
-                "primary".equals(highway) || "secondary".equals(highway)) {
-                int minZ = ("motorway".equals(highway) || "trunk".equals(highway)) ? 6 :
-                           ("primary".equals(highway) ? 7 : 9);
                 "primary".equals(highway)) {
                 int minZ = ("motorway".equals(highway) || "trunk".equals(highway)) ? 6 : 7;
                 features.line("roads")
                     .setAttr("class", highway)
-                    .setPixelTolerance(1.2)
                     .setPixelTolerance(2.0)
                     .setZoomRange(minZ, BASEMAP_MAX_ZOOM);
             }
