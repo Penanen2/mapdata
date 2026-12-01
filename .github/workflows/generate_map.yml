@@ -64,7 +64,6 @@ jobs:
 
       - name: Install System & Python Dependencies
         run: |
-          sudo apt-get update && sudo apt-get install -y tippecanoe
           sudo apt-get update && sudo apt-get install -y tippecanoe osmium-tool
           pip install osmium pillow requests shapely pmtiles
 
@@ -83,12 +82,8 @@ jobs:
             -o data/runways.csv \
             "https://davidmegginson.github.io/ourairports-data/runways.csv"
 
-      - name: Download OSM Data from Geofabrik
       - name: Download & Pre-Filter VFR OSM Extract
         run: |
-          curl -fsSL -C - --connect-timeout 15 --retry 5 --retry-delay 5 --max-time 1800 \
-            -o data/raw.osm.pbf \
-            "https://download.geofabrik.de/europe/${{ matrix.country }}-latest.osm.pbf"
           set -euo pipefail
           curl -fsSL --connect-timeout 15 --retry 2 --speed-limit 500000 --speed-time 25 --max-time 600 \
             -o data/full.osm.pbf \
@@ -199,7 +194,6 @@ jobs:
           print(f"Extracted {len(h.obstacles)} ICAO obstacles.")
           EOF
 
-      - name: Generate Simplified VFR Basemap PMTiles (MaxZoom 12)
       - name: Generate Simplified VFR Basemap PMTiles (MaxZoom 11)
         env:
           MAP_COUNTRY: ${{ matrix.country }}
