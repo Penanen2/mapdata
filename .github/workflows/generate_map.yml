@@ -65,6 +65,7 @@ jobs:
       - name: Install System & Python Dependencies
         run: |
           sudo apt-get update && sudo apt-get install -y tippecanoe
+          sudo apt-get update && sudo apt-get install -y tippecanoe osmium-tool
           pip install osmium pillow requests shapely pmtiles
 
       - name: Create Data Directory
@@ -83,10 +84,34 @@ jobs:
             "https://davidmegginson.github.io/ourairports-data/runways.csv"
 
       - name: Download OSM Data from Geofabrik
+      - name: Download & Pre-Filter VFR OSM Extract
         run: |
           curl -fsSL -C - --connect-timeout 15 --retry 5 --retry-delay 5 --max-time 1800 \
             -o data/raw.osm.pbf \
             "https://download.geofabrik.de/europe/${{ matrix.country }}-latest.osm.pbf"
+          set -euo pipefail
+          curl -fsSL --connect-timeout 15 --retry 2 --speed-limit 500000 --speed-time 25 --max-time 600 \
+            -o data/full.osm.pbf \
+            "https://download.openstreetmap.fr/extracts/europe/${{ matrix.country }}-latest.osm.pbf" || \
+          (rm -f data/full.osm.pbf && curl -fsSL -C - --connect-timeout 15 --retry 3 --max-time 1800 \
+            -o data/full.osm.pbf \
+            "https://download.geofabrik.de/europe/${{ matrix.country }}-latest.osm.pbf")
+
+          osmium tags-filter data/full.osm.pbf \
+            w/highway=motorway,trunk,primary \
+            w/railway=rail \
+            w/power=line \
+            nwr/power=tower \
+            w/waterway=river,canal,riverbank \
+            wr/natural=water,wood,wetland \
+            wr/landuse=forest,farmland,farm,reservoir,residential,commercial,industrial,retail \
+            n/place=city,town \
+            nwr/man_made=mast,tower,chimney,communications_tower \
+            nwr/generator:source=wind \
+            nwr/aeroway=obstacle \
+            -o data/raw.osm.pbf --overwrite
+          rm -f data/full.osm.pbf
+          ls -lh data/raw.osm.pbf
 
       - name: Download Ocean Polygons
         run: |
@@ -175,6 +200,7 @@ jobs:
           EOF
 
       - name: Generate Simplified VFR Basemap PMTiles (MaxZoom 12)
+      - name: Generate Simplified VFR Basemap PMTiles (MaxZoom 11)
         env:
           MAP_COUNTRY: ${{ matrix.country }}
         run: |
