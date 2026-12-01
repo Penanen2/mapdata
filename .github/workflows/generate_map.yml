@@ -85,15 +85,18 @@ jobs:
       - name: Download OSM Data from Geofabrik
         run: |
           curl -fSL --connect-timeout 15 --retry 3 --retry-delay 5 --max-time 300 \
+          curl -fSL -C - --connect-timeout 15 --retry 5 --retry-delay 5 --max-time 1800 \
             -o data/raw.osm.pbf \
             "https://download.geofabrik.de/europe/${{ matrix.country }}-latest.osm.pbf"
 
       - name: Download Ocean Polygons
         run: |
           curl -fSL --connect-timeout 15 --retry 2 --max-time 300 \
+          curl -fSL --connect-timeout 15 --retry 2 --max-time 900 \
             -o data/water-polygons-split-3857.zip \
             "https://www.osmdata.org/download/water-polygons-split-3857.zip" || \
           curl -fSL --connect-timeout 15 --retry 2 --max-time 300 \
+          curl -fSL --connect-timeout 15 --retry 2 --max-time 900 \
             -o data/water-polygons-split-3857.zip \
             "https://osmdata.openstreetmap.de/download/water-polygons-split-3857.zip"
 
