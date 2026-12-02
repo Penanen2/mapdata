@@ -3,6 +3,26 @@ name: Generate AeroTools Split VFR Maps, Aero Overlays & Terrain
 on:
   workflow_dispatch:
     inputs:
+      country:
+        description: 'Region to build'
+        type: choice
+        options:
+          - all
+          - finland
+          - sweden
+        default: 'all'
+      build_basemap:
+        description: 'Build OSM VFR Basemap & Z12-14 Aerodromes'
+        type: boolean
+        default: true
+      build_aero:
+        description: 'Build AIRAC Aero Overlay (Airspaces, Runways, Airports, Obstacles)'
+        type: boolean
+        default: true
+      build_terrain:
+        description: 'Build Terrain DEM PMTiles & TAWS Elevation Grid'
+        type: boolean
+        default: false
       airac_cycle:
         description: 'Optional AIRAC cycle ID (e.g. 2612)'
         required: false
@@ -15,14 +35,16 @@ on:
         description: 'Optional AIRAC expiry date (YYYY-MM-DD)'
         required: false
         default: ''
-  schedule:
-    - cron: '0 0 1 * *'
+  # Automatic monthly schedule paused during development; uncomment to re-enable:
+  # schedule:
+  #   - cron: '0 0 1 * *'
 
 permissions:
   contents: write
 
 jobs:
   build_maps:
+    if: ${{ github.event_name == 'schedule' || inputs.country == 'all' || inputs.country == matrix.country }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -72,17 +94,22 @@ jobs:
 
       - name: Download Pinned Planetiler & Reference CSVs
         run: |
-          curl -fSL --connect-timeout 15 --retry 3 --max-time 120 \
-            -o data/planetiler.jar \
-            "https://github.com/onthegomap/planetiler/releases/download/v0.8.3/planetiler.jar"
-          curl -fSL --connect-timeout 15 --retry 3 --max-time 60 \
-            -o data/airports.csv \
-            "https://davidmegginson.github.io/ourairports-data/airports.csv"
-          curl -fSL --connect-timeout 15 --retry 3 --max-time 60 \
-            -o data/runways.csv \
-            "https://davidmegginson.github.io/ourairports-data/runways.csv"
+          if [ "${{ github.event_name == 'schedule' || inputs.build_basemap }}" = "true" ]; then
+            curl -fSL --connect-timeout 15 --retry 3 --max-time 120 \
+              -o data/planetiler.jar \
+              "https://github.com/onthegomap/planetiler/releases/download/v0.8.3/planetiler.jar"
+          fi
+          if [ "${{ github.event_name == 'schedule' || inputs.build_aero }}" = "true" ]; then
+            curl -fSL --connect-timeout 15 --retry 3 --max-time 60 \
+              -o data/airports.csv \
+              "https://davidmegginson.github.io/ourairports-data/airports.csv"
+            curl -fSL --connect-timeout 15 --retry 3 --max-time 60 \
+              -o data/runways.csv \
+              "https://davidmegginson.github.io/ourairports-data/runways.csv"
+          fi
 
       - name: Download & Pre-Filter VFR OSM Extract
+        if: ${{ github.event_name == 'schedule' || inputs.build_basemap }}
         run: |
           set -euo pipefail
           curl -fsSL --connect-timeout 15 --retry 2 --speed-limit 500000 --speed-time 25 --max-time 600 \
@@ -103,12 +130,14 @@ jobs:
             n/place=city,town \
             nwr/man_made=mast,tower,chimney,communications_tower \
             nwr/generator:source=wind \
-            nwr/aeroway=obstacle \
+            nwr/aeroway \
+            w/building=hangar,terminal \
             -o data/raw.osm.pbf --overwrite
           rm -f data/full.osm.pbf
           ls -lh data/raw.osm.pbf
 
       - name: Download Ocean Polygons
+        if: ${{ github.event_name == 'schedule' || inputs.build_basemap }}
         run: |
           curl -fSL --connect-timeout 15 --retry 2 --max-time 900 \
             -o data/water-polygons-split-3857.zip \
@@ -118,6 +147,7 @@ jobs:
             "https://osmdata.openstreetmap.de/download/water-polygons-split-3857.zip"
 
       - name: Extract ICAO Obstacles from OSM
+        if: ${{ github.event_name == 'schedule' || inputs.build_basemap }}
         run: |
           python - << 'EOF'
           import json, osmium
@@ -194,7 +224,8 @@ jobs:
           print(f"Extracted {len(h.obstacles)} ICAO obstacles.")
           EOF
 
-      - name: Generate Simplified VFR Basemap PMTiles (MaxZoom 11)
+      - name: Generate Simplified VFR Basemap PMTiles (MaxZoom 12 + Z12-14 Aerodromes)
+        if: ${{ github.event_name == 'schedule' || inputs.build_basemap }}
         env:
           MAP_COUNTRY: ${{ matrix.country }}
         run: |
@@ -202,17 +233,23 @@ jobs:
           cp "data/${{ matrix.country }}_basemap.pmtiles" "data/${{ matrix.country }}_vfr.pmtiles"
 
       - name: Generate AIRAC Aeronautical Overlay PMTiles
+        if: ${{ github.event_name == 'schedule' || inputs.build_aero }}
         run: |
+          OBS_FILE="data/obstacles_${{ matrix.code }}.geojson"
+          if [ ! -f "$OBS_FILE" ]; then
+            OBS_FILE="obstacles_${{ matrix.code }}.geojson"
+          fi
           python build_aero_pmtiles.py \
             --country "${{ matrix.country }}" \
             --ofmx "ofmx_${{ matrix.code }}.ofmx" \
-            --obstacles "data/obstacles_${{ matrix.code }}.geojson" \
+            --obstacles "$OBS_FILE" \
             --airports-csv data/airports.csv \
             --runways-csv data/runways.csv \
             --iso "${{ matrix.country_iso }}" \
             --out "data/${{ matrix.country }}_aero.pmtiles"
 
       - name: Generate Terrain DEM PMTiles & TAWS Elevation Grid
+        if: ${{ github.event_name == 'schedule' || inputs.build_terrain }}
         run: |
           python build_terrain_pmtiles.py \
             --min-lat "${{ matrix.min_lat }}" \
@@ -277,13 +314,14 @@ jobs:
           print(f"Exported {len(points)} elevation nodes to {out_file}")
           EOF
 
-      - name: Upload Split PMTiles, Obstacles & Elevation to GitHub Releases
+      - name: Upload Built Artifacts to GitHub Releases
         uses: softprops/action-gh-release@v2
         with:
           tag_name: vfr-maps-latest
           name: "Latest AeroTools VFR Maps"
           body: "Automated split basemap + AIRAC aero PMTiles + terrain DEM build from commit ${{ github.sha }}."
           overwrite: true
+          fail_on_unmatched_files: false
           files: |
             data/${{ matrix.country }}_vfr.pmtiles
             data/${{ matrix.country }}_basemap.pmtiles
@@ -326,11 +364,11 @@ jobs:
           today = now.isoformat()
           base_rel = "https://github.com/Penanen2/mapdata/releases/download/vfr-maps-latest"
 
-          bm_sha, bm_size = file_meta("data/${{ matrix.country }}_basemap.pmtiles")
-          aero_sha, aero_size = file_meta("data/${{ matrix.country }}_aero.pmtiles")
-          terr_sha, terr_size = file_meta("data/${{ matrix.country }}_terrain.pmtiles")
-          obs_sha, obs_size = file_meta("data/obstacles_${{ matrix.code }}.geojson")
-          elev_sha, elev_size = file_meta("data/${{ matrix.country }}_elevation.json.gz")
+          bm_path = "data/${{ matrix.country }}_basemap.pmtiles"
+          aero_path = "data/${{ matrix.country }}_aero.pmtiles"
+          terr_path = "data/${{ matrix.country }}_terrain.pmtiles"
+          obs_path = "data/obstacles_${{ matrix.code }}.geojson"
+          elev_path = "data/${{ matrix.country }}_elevation.json.gz"
 
           with open("manifest.json", "r", encoding="utf-8") as f:
               m = json.load(f)
@@ -338,27 +376,37 @@ jobs:
           for r in m.get("regions", []):
               if r.get("id") == "${{ matrix.country }}":
                   r["version"] = today
-                  r["airacCycle"] = airac_cycle
-                  r["effectiveDate"] = eff_str
-                  r["expiryDate"] = exp_str
-                  r["basemapPmtilesUrl"] = f"{base_rel}/${{ matrix.country }}_basemap.pmtiles"
-                  r["basemapPmtilesSha256"] = bm_sha
-                  r["basemapPmtilesSizeBytes"] = bm_size
-                  r["pmtilesUrl"] = r["basemapPmtilesUrl"]
-                  r["pmtilesSha256"] = bm_sha
-                  r["pmtilesSizeBytes"] = bm_size
-                  r["aeroPmtilesUrl"] = f"{base_rel}/${{ matrix.country }}_aero.pmtiles"
-                  r["aeroPmtilesSha256"] = aero_sha
-                  r["aeroPmtilesSizeBytes"] = aero_size
-                  r["terrainPmtilesUrl"] = f"{base_rel}/${{ matrix.country }}_terrain.pmtiles"
-                  r["terrainPmtilesSha256"] = terr_sha
-                  r["terrainPmtilesSizeBytes"] = terr_size
-                  r["obstaclesUrl"] = f"{base_rel}/obstacles_${{ matrix.code }}.geojson"
-                  r["obstaclesSha256"] = obs_sha
-                  r["obstaclesSizeBytes"] = obs_size
-                  r["elevationUrl"] = f"{base_rel}/${{ matrix.country }}_elevation.json.gz"
-                  r["elevationSha256"] = elev_sha
-                  r["elevationSizeBytes"] = elev_size
+                  if os.path.exists(bm_path):
+                      bm_sha, bm_size = file_meta(bm_path)
+                      r["basemapPmtilesUrl"] = f"{base_rel}/${{ matrix.country }}_basemap.pmtiles"
+                      r["basemapPmtilesSha256"] = bm_sha
+                      r["basemapPmtilesSizeBytes"] = bm_size
+                      r["pmtilesUrl"] = r["basemapPmtilesUrl"]
+                      r["pmtilesSha256"] = bm_sha
+                      r["pmtilesSizeBytes"] = bm_size
+                  if os.path.exists(aero_path):
+                      aero_sha, aero_size = file_meta(aero_path)
+                      r["airacCycle"] = airac_cycle
+                      r["effectiveDate"] = eff_str
+                      r["expiryDate"] = exp_str
+                      r["aeroPmtilesUrl"] = f"{base_rel}/${{ matrix.country }}_aero.pmtiles"
+                      r["aeroPmtilesSha256"] = aero_sha
+                      r["aeroPmtilesSizeBytes"] = aero_size
+                  if os.path.exists(terr_path):
+                      terr_sha, terr_size = file_meta(terr_path)
+                      r["terrainPmtilesUrl"] = f"{base_rel}/${{ matrix.country }}_terrain.pmtiles"
+                      r["terrainPmtilesSha256"] = terr_sha
+                      r["terrainPmtilesSizeBytes"] = terr_size
+                  if os.path.exists(obs_path):
+                      obs_sha, obs_size = file_meta(obs_path)
+                      r["obstaclesUrl"] = f"{base_rel}/obstacles_${{ matrix.code }}.geojson"
+                      r["obstaclesSha256"] = obs_sha
+                      r["obstaclesSizeBytes"] = obs_size
+                  if os.path.exists(elev_path):
+                      elev_sha, elev_size = file_meta(elev_path)
+                      r["elevationUrl"] = f"{base_rel}/${{ matrix.country }}_elevation.json.gz"
+                      r["elevationSha256"] = elev_sha
+                      r["elevationSizeBytes"] = elev_size
 
           with open("manifest.json", "w", encoding="utf-8") as f:
               json.dump(m, f, indent=2)
