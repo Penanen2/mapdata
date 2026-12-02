@@ -44,7 +44,6 @@ permissions:
 
 jobs:
   build_maps:
-    if: ${{ github.event_name == 'schedule' || inputs.country == 'all' || inputs.country == matrix.country }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -93,6 +92,7 @@ jobs:
         run: mkdir -p data
 
       - name: Download Pinned Planetiler & Reference CSVs
+        if: ${{ github.event_name == 'schedule' || inputs.country == 'all' || inputs.country == matrix.country }}
         run: |
           if [ "${{ github.event_name == 'schedule' || inputs.build_basemap }}" = "true" ]; then
             curl -fSL --connect-timeout 15 --retry 3 --max-time 120 \
@@ -109,7 +109,7 @@ jobs:
           fi
 
       - name: Download & Pre-Filter VFR OSM Extract
-        if: ${{ github.event_name == 'schedule' || inputs.build_basemap }}
+        if: ${{ (github.event_name == 'schedule' || inputs.build_basemap) && (github.event_name == 'schedule' || inputs.country == 'all' || inputs.country == matrix.country) }}
         run: |
           set -euo pipefail
           curl -fsSL --connect-timeout 15 --retry 2 --speed-limit 500000 --speed-time 25 --max-time 600 \
@@ -137,7 +137,7 @@ jobs:
           ls -lh data/raw.osm.pbf
 
       - name: Download Ocean Polygons
-        if: ${{ github.event_name == 'schedule' || inputs.build_basemap }}
+        if: ${{ (github.event_name == 'schedule' || inputs.build_basemap) && (github.event_name == 'schedule' || inputs.country == 'all' || inputs.country == matrix.country) }}
         run: |
           curl -fSL --connect-timeout 15 --retry 2 --max-time 900 \
             -o data/water-polygons-split-3857.zip \
@@ -147,7 +147,7 @@ jobs:
             "https://osmdata.openstreetmap.de/download/water-polygons-split-3857.zip"
 
       - name: Extract ICAO Obstacles from OSM
-        if: ${{ github.event_name == 'schedule' || inputs.build_basemap }}
+        if: ${{ (github.event_name == 'schedule' || inputs.build_basemap) && (github.event_name == 'schedule' || inputs.country == 'all' || inputs.country == matrix.country) }}
         run: |
           python - << 'EOF'
           import json, osmium
@@ -225,7 +225,7 @@ jobs:
           EOF
 
       - name: Generate Simplified VFR Basemap PMTiles (MaxZoom 12 + Z12-14 Aerodromes)
-        if: ${{ github.event_name == 'schedule' || inputs.build_basemap }}
+        if: ${{ (github.event_name == 'schedule' || inputs.build_basemap) && (github.event_name == 'schedule' || inputs.country == 'all' || inputs.country == matrix.country) }}
         env:
           MAP_COUNTRY: ${{ matrix.country }}
         run: |
@@ -233,7 +233,7 @@ jobs:
           cp "data/${{ matrix.country }}_basemap.pmtiles" "data/${{ matrix.country }}_vfr.pmtiles"
 
       - name: Generate AIRAC Aeronautical Overlay PMTiles
-        if: ${{ github.event_name == 'schedule' || inputs.build_aero }}
+        if: ${{ (github.event_name == 'schedule' || inputs.build_aero) && (github.event_name == 'schedule' || inputs.country == 'all' || inputs.country == matrix.country) }}
         run: |
           OBS_FILE="data/obstacles_${{ matrix.code }}.geojson"
           if [ ! -f "$OBS_FILE" ]; then
@@ -249,7 +249,7 @@ jobs:
             --out "data/${{ matrix.country }}_aero.pmtiles"
 
       - name: Generate Terrain DEM PMTiles & TAWS Elevation Grid
-        if: ${{ github.event_name == 'schedule' || inputs.build_terrain }}
+        if: ${{ (github.event_name == 'schedule' || inputs.build_terrain) && (github.event_name == 'schedule' || inputs.country == 'all' || inputs.country == matrix.country) }}
         run: |
           python build_terrain_pmtiles.py \
             --min-lat "${{ matrix.min_lat }}" \
@@ -315,6 +315,7 @@ jobs:
           EOF
 
       - name: Upload Built Artifacts to GitHub Releases
+        if: ${{ github.event_name == 'schedule' || inputs.country == 'all' || inputs.country == matrix.country }}
         uses: softprops/action-gh-release@v2
         with:
           tag_name: vfr-maps-latest
@@ -334,6 +335,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Update Manifest with AIRAC Currency & Checksums
+        if: ${{ github.event_name == 'schedule' || inputs.country == 'all' || inputs.country == matrix.country }}
         run: |
           git config --local user.email "action@github.com"
           git config --local user.name "GitHub Action"
