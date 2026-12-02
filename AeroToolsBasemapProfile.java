@@ -19,16 +19,17 @@ import java.util.List;
  */
 public class AeroToolsBasemapProfile implements Profile {
 
-    private static final int BASEMAP_MAX_ZOOM = 11;
+    private static final int BASEMAP_MAX_ZOOM = 12;
+    private static final int AIRPORT_MAX_ZOOM = 14;
 
     @Override
     public void processFeature(SourceFeature feature, FeatureCollector features) {
-        // 0. Sea areas (z0-11, simplified coastlines for VFR)
+        // 0. Sea areas (z0-12, smooth archipelago coastlines)
         if ("ocean".equals(feature.getSource())) {
             features.polygon("water_areas")
                 .setAttr("class", "ocean")
-                .setMinPixelSize(3.0)
-                .setPixelTolerance(2.5)
+                .setMinPixelSize(1.5)
+                .setPixelTolerance(0.6)
                 .setZoomRange(0, BASEMAP_MAX_ZOOM);
             return;
         }
@@ -79,38 +80,38 @@ public class AeroToolsBasemapProfile implements Profile {
                                        feature.hasTag("waterway", "riverbank"))) {
             features.polygon("water_areas")
                 .setAttr("class", "lake")
-                .setMinPixelSize(2.0)
-                .setPixelTolerance(1.2)
+                .setMinPixelSize(1.5)
+                .setPixelTolerance(0.6)
                 .setZoomRange(4, BASEMAP_MAX_ZOOM);
         }
 
-        // 6. Simplified SkyDemon-style landuse (raised minzoom on minor fields/swamps)
+        // 6. Simplified SkyDemon-style landuse
         if (feature.canBePolygon()) {
             if (feature.hasTag("landuse", "forest") || feature.hasTag("natural", "wood")) {
                 features.polygon("landuse")
                     .setAttr("class", "forest")
-                    .setMinPixelSize(2.5)
-                    .setPixelTolerance(2.0)
-                    .setZoomRange(7, BASEMAP_MAX_ZOOM);
+                    .setMinPixelSize(1.5)
+                    .setPixelTolerance(0.8)
+                    .setZoomRange(6, BASEMAP_MAX_ZOOM);
             } else if (feature.hasTag("landuse", "farmland") || feature.hasTag("landuse", "farm")) {
                 features.polygon("landuse")
                     .setAttr("class", "field")
-                    .setMinPixelSize(3.0)
-                    .setPixelTolerance(2.0)
-                    .setZoomRange(9, BASEMAP_MAX_ZOOM);
+                    .setMinPixelSize(2.0)
+                    .setPixelTolerance(0.8)
+                    .setZoomRange(7, BASEMAP_MAX_ZOOM);
             } else if (feature.hasTag("natural", "wetland")) {
                 features.polygon("landuse")
                     .setAttr("class", "swamp")
-                    .setMinPixelSize(2.5)
-                    .setPixelTolerance(2.0)
-                    .setZoomRange(9, BASEMAP_MAX_ZOOM);
+                    .setMinPixelSize(1.5)
+                    .setPixelTolerance(0.8)
+                    .setZoomRange(7, BASEMAP_MAX_ZOOM);
             } else if (feature.hasTag("landuse", "residential") || feature.hasTag("landuse", "commercial") ||
                        feature.hasTag("landuse", "industrial") || feature.hasTag("landuse", "retail")) {
                 features.polygon("landuse")
                     .setAttr("class", "urban")
-                    .setMinPixelSize(1.5)
-                    .setPixelTolerance(1.5)
-                    .setZoomRange(7, BASEMAP_MAX_ZOOM);
+                    .setMinPixelSize(1.2)
+                    .setPixelTolerance(0.8)
+                    .setZoomRange(6, BASEMAP_MAX_ZOOM);
             }
         }
 
@@ -125,6 +126,77 @@ public class AeroToolsBasemapProfile implements Profile {
                         .setAttr("name", name)
                         .setAttr("class", place)
                         .setZoomRange(minZ, BASEMAP_MAX_ZOOM);
+                }
+            }
+        }
+
+        // 8. Zoomed-in Aerodrome Details (Z12-14 only, zero countryside bloat)
+        if (feature.hasTag("aeroway")) {
+            String aeroway = feature.getString("aeroway");
+            String ref = feature.getString("ref", "");
+            String name = feature.getString("name", "");
+
+            if (feature.canBePolygon()) {
+                if ("apron".equals(aeroway) || "taxiway".equals(aeroway)) {
+                    features.polygon("aeroways")
+                        .setAttr("class", aeroway)
+                        .setPixelTolerance(0.0)
+                        .setZoomRange(12, AIRPORT_MAX_ZOOM);
+                } else if ("terminal".equals(aeroway) || "hangar".equals(aeroway) ||
+                           "tower".equals(aeroway) || "control_tower".equals(aeroway)) {
+                    String bldg = "control_tower".equals(aeroway) ? "tower" : aeroway;
+                    features.polygon("aeroways")
+                        .setAttr("class", bldg)
+                        .setAttr("name", name)
+                        .setPixelTolerance(0.0)
+                        .setZoomRange(12, AIRPORT_MAX_ZOOM);
+                }
+            } else if (feature.canBeLine() && ("taxiway".equals(aeroway) || "taxilane".equals(aeroway))) {
+                features.line("aeroway_lines")
+                    .setAttr("class", aeroway)
+                    .setAttr("ref", ref)
+                    .setPixelTolerance(0.5)
+                    .setZoomRange(12, AIRPORT_MAX_ZOOM);
+            } else if (feature.isPoint()) {
+                if ("holding_position".equals(aeroway)) {
+                    features.point("aeroway_points")
+                        .setAttr("class", "holding_position")
+                        .setAttr("ref", ref)
+                        .setZoomRange(13, AIRPORT_MAX_ZOOM);
+                } else if ("windsock".equals(aeroway)) {
+                    features.point("aeroway_points")
+                        .setAttr("class", "windsock")
+                        .setZoomRange(12, AIRPORT_MAX_ZOOM);
+                } else if ("papi".equals(aeroway) || "vasi".equals(aeroway) || "navigationaid".equals(aeroway)) {
+                    String nav = feature.getString("navigationaid", aeroway).toLowerCase();
+                    if (nav.contains("papi") || nav.contains("vasi")) {
+                        features.point("aeroway_points")
+                            .setAttr("class", nav.contains("vasi") ? "vasi" : "papi")
+                            .setZoomRange(12, AIRPORT_MAX_ZOOM);
+                    }
+                } else if ("parking_position".equals(aeroway) || "gate".equals(aeroway)) {
+                    String stand = !ref.isBlank() ? ref : name;
+                    if (!stand.isBlank()) {
+                        features.point("aeroway_points")
+                            .setAttr("class", "stand")
+                            .setAttr("ref", stand)
+                            .setZoomRange(13, AIRPORT_MAX_ZOOM);
+                    }
+                } else if ("fuel".equals(aeroway)) {
+                    features.point("aeroway_points")
+                        .setAttr("class", "fuel")
+                        .setAttr("name", !name.isBlank() ? name : "FUEL")
+                        .setZoomRange(13, AIRPORT_MAX_ZOOM);
+                } else if ("helipad".equals(aeroway) || "heliport".equals(aeroway)) {
+                    features.point("aeroway_points")
+                        .setAttr("class", "helipad")
+                        .setAttr("ref", !ref.isBlank() ? ref : "H")
+                        .setZoomRange(12, AIRPORT_MAX_ZOOM);
+                } else if ("tower".equals(aeroway) || "control_tower".equals(aeroway)) {
+                    features.point("aeroway_points")
+                        .setAttr("class", "tower")
+                        .setAttr("name", !name.isBlank() ? name : "TWR")
+                        .setZoomRange(13, AIRPORT_MAX_ZOOM);
                 }
             }
         }
@@ -159,7 +231,7 @@ public class AeroToolsBasemapProfile implements Profile {
 
         Path oceanPath = Path.of("data", "water-polygons-split-3857.zip");
 
-        var runner = Planetiler.create(Arguments.fromArgs("maxzoom=" + BASEMAP_MAX_ZOOM, "nodata=true", "force=true"))
+        var runner = Planetiler.create(Arguments.fromArgs("maxzoom=" + AIRPORT_MAX_ZOOM, "nodata=true", "force=true"))
             .setProfile(new AeroToolsBasemapProfile())
             .addOsmSource("osm", Path.of("data", "raw.osm.pbf"));
 
