@@ -191,7 +191,12 @@ jobs:
                       tags.get('light:lit') == 'yes' or
                       tags.get('lit') == 'yes'
                   )
-                  if (h_ft is None or h_ft < 300) and (elev_ft is None or elev_ft < 300) and not is_lit:
+                  if (
+                      gen_source != 'wind' and
+                      (h_ft is None or h_ft < 300) and
+                      (elev_ft is None or elev_ft < 300) and
+                      not is_lit
+                  ):
                       return
                   self.obstacles.append({
                       "type": "Feature",
