@@ -137,7 +137,7 @@ public class AeroToolsBasemapProfile implements Profile {
             String name = feature.getString("name", "");
 
             if (feature.canBePolygon()) {
-                if ("apron".equals(aeroway) || "taxiway".equals(aeroway)) {
+                if ("aerodrome".equals(aeroway) || "apron".equals(aeroway) || "taxiway".equals(aeroway)) {
                     features.polygon("aeroways")
                         .setAttr("class", aeroway)
                         .setPixelTolerance(0.0)
@@ -151,7 +151,7 @@ public class AeroToolsBasemapProfile implements Profile {
                         .setPixelTolerance(0.0)
                         .setZoomRange(12, AIRPORT_MAX_ZOOM);
                 }
-            } else if (feature.canBeLine() && ("taxiway".equals(aeroway) || "taxilane".equals(aeroway))) {
+            } else if (feature.canBeLine() && ("taxiway".equals(aeroway) || "taxilane".equals(aeroway) || "parking_position".equals(aeroway))) {
                 features.line("aeroway_lines")
                     .setAttr("class", aeroway)
                     .setAttr("ref", ref)
@@ -174,11 +174,11 @@ public class AeroToolsBasemapProfile implements Profile {
                             .setAttr("class", nav.contains("vasi") ? "vasi" : "papi")
                             .setZoomRange(12, AIRPORT_MAX_ZOOM);
                     }
-                } else if ("parking_position".equals(aeroway) || "gate".equals(aeroway)) {
+                } else if ("parking_position".equals(aeroway)) {
                     String stand = !ref.isBlank() ? ref : name;
                     if (!stand.isBlank()) {
                         features.point("aeroway_points")
-                            .setAttr("class", "stand")
+                            .setAttr("class", "parking_position")
                             .setAttr("ref", stand)
                             .setZoomRange(13, AIRPORT_MAX_ZOOM);
                     }
